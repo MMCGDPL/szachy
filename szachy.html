@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<title>Szachy Pro vs Boty (100 - 650 ELO)</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    background: radial-gradient(circle at top, #272732 0%, #16161c 100%);
+    color: #f3f4f6;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    margin: 0;
+    padding: 15px;
+  }
+  .panel {
+    background: rgba(38, 38, 48, 0.95);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    padding: 14px 22px;
+    border-radius: 14px;
+    margin-bottom: 18px;
+    display: flex;
+    gap: 16px;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: center;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+  }
+  .elo-box {
+    background: rgba(74, 222, 128, 0.12);
+    border: 1px solid rgba(74, 222, 128, 0.3);
+    padding: 6px 14px;
+    border-radius: 8px;
+    font-size: 1.15em;
+    font-weight: 700;
+    color: #4ade80;
+  }
+  select, button {
+    padding: 9px 14px;
+    font-size: 0.95em;
+    border-radius: 8px;
+    border: none;
+    cursor: pointer;
+    font-weight: 600;
+    transition: all 0.15s ease;
+  }
+  select {
+    background: #353544;
+    color: #fff;
+    border: 1px solid rgba(255,255,255,0.1);
+  }
+  select:hover { background: #3f3f52; }
+  button.primary { background: #3b82f6; color: #fff; box-shadow: 0 3px 10px rgba(59, 130, 246, 0.35); }
+  button.primary:hover { background: #2563eb; transform: translateY(-1px); }
+  button.danger { background: #ef4444; color: #fff; }
+  button.danger:hover { background: #dc2626; }
+  button.sound-btn { background: #4b5563; color: #fff; }
+  button.sound-btn.active { background: #10b981; }
+
+  .board-wrapper {
+    padding: 10px;
+    background: #2b2927;
+    border-radius: 12px;
+    box-shadow: 0 18px 45px rgba(0, 0, 0, 0.7);
+  }
+  .board {
+    display: grid;
+    grid-template-columns: repeat(8, 66px);
+    grid-template-rows: repeat(8, 66px);
+    border-radius: 6px;
+    overflow: hidden;
+    user-select: none;
+  }
+  .square {
+    width: 66px;
+    height: 66px;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 46px;
+    cursor: pointer;
+    transition: background-color 0.1s;
+  }
+  .light { background: #eeeed2; }
+  .dark { background: #769656; }
+  .selected { background: #f6f669 !important; }
+  .last-move { background: rgba(246, 246, 105, 0.55) !important; }
+  .in-check { background: radial-gradient(circle, #ff4d4d 10%, #cc0000 90%) !important; }
+
+  .piece {
+    z-index: 2;
+    line-height: 1;
+    filter: drop-shadow(0 3px 3px rgba(0,0,0,0.45));
+    transition: transform 0.1s ease;
+  }
+  .square:hover .piece { transform: scale(1.06); }
+  .piece.white { color: #ffffff; -webkit-text-stroke: 1.5px #1a1a1a; }
+  .piece.black { color: #1a1a1a; -webkit-text-stroke: 0.5px #000000; }
+
+  .hint-dot::after {
+    content: '';
+    width: 20px;
+    height: 20px;
+    background: rgba(0, 0, 0, 0.22);
+    border-radius: 50%;
+    position: absolute;
+    z-index: 1;
+  }
+  .hint-capture::after {
+    content: '';
+    width: 54px;
+    height: 54px;
+    border: 5px solid rgba(0, 0, 0, 0.24);
+    border-radius: 50%;
+    position: absolute;
+    z-index: 1;
+  }
+  .coord-rank, .coord-file {
+    position: absolute;
+    font-size: 11px;
+    font-weight: 700;
+    pointer-events: none;
+  }
+  .coord-rank { top: 3px; left: 4px; }
+  .coord-file { bottom: 2px; right: 4px; }
+  .light .coord-rank, .light .coord-file { color: #769656; }
+  .dark .coord-rank, .dark .coord-file { color: #eeeed2; }
+
+  #status {
+    margin-top: 16px;
+    padding: 10px 22px;
+    background: rgba(38, 38, 48, 0.9);
+    border-radius: 10px;
+    font-size: 1.15em;
+    font-weight: 700;
+    color: #fbbf24;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+  }
+</style>
+</head>
+<body>
+
+<div class="panel">
+  <div class="elo-box">Twoje ELO: <span id="playerElo">400</span></div>
+  <div>
+    <select id="botSelect">
+      <option value="100">Bot Janusz (100 ELO - Losowe)</option>
+      <option value="250" selected>Bot Seba (250 ELO - Widzi bicia)</option>
+      <option value="400">Bot Marek (400 ELO - Materiał)</option>
+      <option value="550">Bot Profesor (550 ELO - Taktyka)</option>
+      <option value="650">Bot Mistrz (650 ELO - Pozycja + głębia)</option>
+    </select>
+  </div>
+  <button class="primary" onclick="startNewGame()">Nowa partia</button>
+  <button id="soundToggle" class="sound-btn active" onclick="toggleSound()">🔊 Dźwięk: WŁ</button>
+  <button class="danger" onclick="resetElo()">Reset ELO</button>
+</div>
+
+<div class="board-wrapper">
+  <div id="board" class="board"></div>
+</div>
+<div id="status">Twój ruch (Białe)</div>
+<script>
+const unicodePieces = { p:'♟', r:'♜', n:'♞', b:'♝', q:'♛', k:'♚', P:'♟', R:'♜', N:'♞', B:'♝', Q:'♛', K:'♚' };
+const pieceValues = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 20000 };
+
+let board = [], turn = 'w', selected = null, lastMove = null, gameOver = false, soundEnabled = true;
+let playerElo = parseInt(localStorage.getItem('chess_user_elo')) || 400;
+document.getElementById('playerElo').innerText = playerElo;
+
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+function playSound(type) {
+  if (!soundEnabled) return;
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  const now = audioCtx.currentTime;
+
+  if (type === 'move') {
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(190, now);
+    osc.frequency.exponentialRampToValueAtTime(85, now + 0.08);
+    gain.gain.setValueAtTime(0.35, now);
+    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.08);
+    osc.start(now); osc.stop(now + 0.08);
+  } else if (type === 'capture') {
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(140, now);
+    osc.frequency.exponentialRampToValueAtTime(45, now + 0.14);
+    gain.gain.setValueAtTime(0.45, now);
+    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.14);
+    osc.start(now); osc.stop(now + 0.14);
+  } else if (type === 'check') {
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(520, now);
+    osc.frequency.setValueAtTime(680, now + 0.09);
+    gain.gain.setValueAtTime(0.35, now);
+    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.22);
+    osc.start(now); osc.stop(now + 0.22);
+  } else if (type === 'win') {
+    [440, 554, 659, 880].forEach((freq, i) => {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = 'triangle'; o.frequency.value = freq;
+      o.connect(g); g.connect(audioCtx.destination);
+      g.gain.setValueAtTime(0.25, now + i * 0.1);
+      g.gain.exponentialRampToValueAtTime(0.01, now + i * 0.1 + 0.25);
+      o.start(now + i * 0.1); o.stop(now + i * 0.1 + 0.25);
+    });
+  } else if (type === 'lose') {
+    [330, 293, 261, 220].forEach((freq, i) => {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = 'sawtooth'; o.frequency.value = freq;
+      o.connect(g); g.connect(audioCtx.destination);
+      g.gain.setValueAtTime(0.2, now + i * 0.12);
+      g.gain.exponentialRampToValueAtTime(0.01, now + i * 0.12 + 0.25);
+      o.start(now + i * 0.12); o.stop(now + i * 0.12 + 0.25);
+    });
+  }
+}
+
+function toggleSound() {
+  soundEnabled = !soundEnabled;
+  const btn = document.getElementById('soundToggle');
+  btn.innerText = soundEnabled ? '🔊 Dźwięk: WŁ' : '🔇 Dźwięk: WYŁ';
+  btn.classList.toggle('active', soundEnabled);
+}
+
+function saveElo(val) {
+  playerElo = Math.max(100, Math.round(val));
+  localStorage.setItem('chess_user_elo', playerElo);
+  document.getElementById('playerElo').innerText = playerElo;
+}
+
+function resetElo() {
+  if (confirm("Zresetować Twoje ELO do 400?")) saveElo(400);
+}
+
+function updateElo(result) {
+  let diff = 0;
+  if (result === 'win') diff = 50;
+  else if (result === 'lose') diff = -25;
+  saveElo(playerElo + diff);
+  return diff > 0 ? `+${diff}` : `${diff}`;
+}
+
+function initBoard() {
+  board = [
+    ['r','n','b','q','k','b','n','r'],
+    ['p','p','p','p','p','p','p','p'],
+    [null,null,null,null,null,null,null,null],
+    [null,null,null,null,null,null,null,null],
+    [null,null,null,null,null,null,null,null],
+    [null,null,null,null,null,null,null,null],
+    ['P','P','P','P','P','P','P','P'],
+    ['R','N','B','Q','K','B','N','R']
+  ];
+}
+
+function isWhite(p) { return p && p === p.toUpperCase(); }
+function isBlack(p) { return p && p === p.toLowerCase(); }
+function sameColor(p1, p2) { return (isWhite(p1) && isWhite(p2)) || (isBlack(p1) && isBlack(p2)); }
+function inBounds(r, c) { return r >= 0 && r < 8 && c >= 0 && c < 8; }
+
+function getPseudoMoves(b, r, c) {
+  const p = b[r][c];
+  if (!p) return [];
+  const moves = [], type = p.toLowerCase(), w = isWhite(p), dir = w ? -1 : 1;
+
+  if (type === 'p') {
+    if (inBounds(r + dir, c) && !b[r + dir][c]) {
+      moves.push({fr:r, fc:c, tr:r+dir, tc:c});
+      if (((w && r === 6) || (!w && r === 1)) && !b[r + 2*dir][c]) moves.push({fr:r, fc:c, tr:r+2*dir, tc:c});
+    }
+    for (let dc of [-1, 1]) {
+      if (inBounds(r + dir, c + dc) && b[r + dir][c + dc] && !sameColor(p, b[r + dir][c + dc])) moves.push({fr:r, fc:c, tr:r+dir, tc:c+dc});
+    }
+  } else if (type === 'n') {
+    for (let [dr, dc] of [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]]) {
+      if (inBounds(r+dr, c+dc) && !sameColor(p, b[r+dr][c+dc])) moves.push({fr:r, fc:c, tr:r+dr, tc:c+dc});
+    }
+  } else if (type === 'k') {
+    for (let dr=-1; dr<=1; dr++) for (let dc=-1; dc<=1; dc++) {
+      if ((dr||dc) && inBounds(r+dr, c+dc) && !sameColor(p, b[r+dr][c+dc])) moves.push({fr:r, fc:c, tr:r+dr, tc:c+dc});
+    }
+  } else {
+    const dirs = [];
+    if (type === 'r' || type === 'q') dirs.push([-1,0],[1,0],[0,-1],[0,1]);
+    if (type === 'b' || type === 'q') dirs.push([-1,-1],[-1,1],[1,-1],[1,1]);
+    for (let [dr, dc] of dirs) {
+      let nr = r + dr, nc = c + dc;
+      while (inBounds(nr, nc)) {
+        if (!b[nr][nc]) moves.push({fr:r, fc:c, tr:nr, tc:nc});
+        else { if (!sameColor(p, b[nr][nc])) moves.push({fr:r, fc:c, tr:nr, tc:nc}); break; }
+        nr += dr; nc += dc;
+      }
+    }
+  }
+  return moves;
+}
+function applyMove(b, m) {
+  const nb = b.map(row => [...row]);
+  let p = nb[m.fr][m.fc];
+  if (p === 'P' && m.tr === 0) p = 'Q';
+  if (p === 'p' && m.tr === 7) p = 'q';
+  nb[m.tr][m.tc] = p;
+  nb[m.fr][m.fc] = null;
+  return nb;
+}
+
+function getKingPos(b, whiteKing) {
+  const target = whiteKing ? 'K' : 'k';
+  for (let r=0; r<8; r++) for (let c=0; c<8; c++) if (b[r][c] === target) return {r, c};
+  return {r: -1, c: -1};
+}
+
+function isKingInCheck(b, whiteKing) {
+  const {r: kr, c: kc} = getKingPos(b, whiteKing);
+  for (let r=0; r<8; r++) for (let c=0; c<8; c++) {
+    if (b[r][c] && isWhite(b[r][c]) !== whiteKing) {
+      if (getPseudoMoves(b, r, c).some(m => m.tr === kr && m.tc === kc)) return true;
+    }
+  }
+  return false;
+}
+
+function getLegalMoves(b, whiteTurn) {
+  const all = [];
+  for (let r=0; r<8; r++) for (let c=0; c<8; c++) {
+    if (b[r][c] && isWhite(b[r][c]) === whiteTurn) {
+      for (let m of getPseudoMoves(b, r, c)) {
+        if (!isKingInCheck(applyMove(b, m), whiteTurn)) all.push(m);
+      }
+    }
+  }
+  return all;
+}
+
+function evaluate(b) {
+  let score = 0;
+  for (let r=0; r<8; r++) for (let c=0; c<8; c++) {
+    const p = b[r][c];
+    if (p) {
+      let val = pieceValues[p.toLowerCase()];
+      if ((r===3||r===4) && (c===3||c===4)) val += 15;
+      score += isBlack(p) ? val : -val;
+    }
+  }
+  return score;
+}
+
+function minimax(b, depth, isMax) {
+  const moves = getLegalMoves(b, !isMax);
+  if (depth === 0 || moves.length === 0) {
+    if (moves.length === 0) return isKingInCheck(b, !isMax) ? (isMax ? -99999 : 99999) : 0;
+    return evaluate(b);
+  }
+  if (isMax) {
+    let best = -999999;
+    for (let m of moves) best = Math.max(best, minimax(applyMove(b, m), depth - 1, false));
+    return best;
+  } else {
+    let best = 999999;
+    for (let m of moves) best = Math.min(best, minimax(applyMove(b, m), depth - 1, true));
+    return best;
+  }
+}
+
+function makeBotMove() {
+  if (gameOver) return;
+  const moves = getLegalMoves(board, false);
+  if (moves.length === 0) return;
+  const botElo = parseInt(document.getElementById('botSelect').value);
+  let chosen = moves[Math.floor(Math.random() * moves.length)];
+
+  if (botElo === 250) {
+    const caps = moves.filter(m => board[m.tr][m.tc] !== null);
+    if (caps.length > 0 && Math.random() < 0.65) chosen = caps[Math.floor(Math.random() * caps.length)];
+  } else if (botElo === 400) {
+    if (Math.random() > 0.3) {
+      let best = -999999;
+      for (let m of moves) { let val = evaluate(applyMove(board, m)); if (val > best) { best = val; chosen = m; } }
+    }
+  } else if (botElo >= 550) {
+    const err = botElo === 550 ? 0.25 : 0.08;
+    if (Math.random() > err) {
+      let best = -999999;
+      for (let m of moves) { let val = minimax(applyMove(board, m), 1, false); if (val > best) { best = val; chosen = m; } }
+    }
+  }
+
+  const isCapture = board[chosen.tr][chosen.tc] !== null;
+  board = applyMove(board, chosen);
+  lastMove = chosen;
+  turn = 'w';
+  render();
+  if (!checkEnd()) {
+    if (!isKingInCheck(board, true)) playSound(isCapture ? 'capture' : 'move');
+  }
+}
+function render() {
+  const el = document.getElementById('board');
+  el.innerHTML = '';
+  const hints = selected ? getLegalMoves(board, true).filter(m => m.fr === selected.r && m.fc === selected.c) : [];
+  const whiteCheck = isKingInCheck(board, true) ? getKingPos(board, true) : null;
+  const blackCheck = isKingInCheck(board, false) ? getKingPos(board, false) : null;
+  const files = ['a','b','c','d','e','f','g','h'];
+
+  for (let r=0; r<8; r++) {
+    for (let c=0; c<8; c++) {
+      const sq = document.createElement('div');
+      sq.className = 'square ' + ((r+c)%2 === 0 ? 'light' : 'dark');
+      if (selected && selected.r === r && selected.c === c) sq.classList.add('selected');
+      if (lastMove && ((lastMove.fr===r && lastMove.fc===c) || (lastMove.tr===r && lastMove.tc===c))) sq.classList.add('last-move');
+      if ((whiteCheck && whiteCheck.r === r && whiteCheck.c === c) || (blackCheck && blackCheck.r === r && blackCheck.c === c)) sq.classList.add('in-check');
+
+      const hintMove = hints.find(m => m.tr === r && m.tc === c);
+      if (hintMove) sq.classList.add(board[r][c] ? 'hint-capture' : 'hint-dot');
+
+      if (c === 0) {
+        const rk = document.createElement('span');
+        rk.className = 'coord-rank';
+        rk.innerText = 8 - r;
+        sq.appendChild(rk);
+      }
+      if (r === 7) {
+        const fl = document.createElement('span');
+        fl.className = 'coord-file';
+        fl.innerText = files[c];
+        sq.appendChild(fl);
+      }
+
+      if (board[r][c]) {
+        const pSpan = document.createElement('span');
+        pSpan.className = 'piece ' + (isWhite(board[r][c]) ? 'white' : 'black');
+        pSpan.innerText = unicodePieces[board[r][c]];
+        sq.appendChild(pSpan);
+      }
+
+      sq.onclick = () => handleClick(r, c);
+      el.appendChild(sq);
+    }
+  }
+}
+
+function handleClick(r, c) {
+  if (gameOver || turn !== 'w') return;
+  if (selected) {
+    const move = getLegalMoves(board, true).find(m => m.fr === selected.r && m.fc === selected.c && m.tr === r && m.tc === c);
+    selected = null;
+    if (move) {
+      const isCapture = board[move.tr][move.tc] !== null;
+      board = applyMove(board, move);
+      lastMove = move;
+      turn = 'b';
+      render();
+      if (!checkEnd()) {
+        if (!isKingInCheck(board, false)) playSound(isCapture ? 'capture' : 'move');
+        document.getElementById('status').innerText = "Bot myśli...";
+        setTimeout(makeBotMove, 260);
+      }
+      return;
+    }
+  }
+  if (isWhite(board[r][c])) selected = {r, c};
+  render();
+}
+
+function checkEnd() {
+  const statusEl = document.getElementById('status');
+  const whiteTurn = turn === 'w';
+  const legal = getLegalMoves(board, whiteTurn);
+  const inCheck = isKingInCheck(board, whiteTurn);
+
+  if (legal.length === 0) {
+    gameOver = true;
+    if (inCheck) {
+      if (!whiteTurn) {
+        playSound('win');
+        statusEl.innerText = `🏆 SZACH-MAT! Wygrałeś! (${updateElo('win')} ELO)`;
+      } else {
+        playSound('lose');
+        statusEl.innerText = `💀 SZACH-MAT! Przegrałeś! (${updateElo('lose')} ELO)`;
+      }
+    } else {
+      playSound('check');
+      statusEl.innerText = `🤝 PAT (REMIS)! (${updateElo('draw')} ELO)`;
+    }
+    return true;
+  }
+  if (inCheck) playSound('check');
+  statusEl.innerText = inCheck ? (whiteTurn ? "⚠️ SZACH! Twój ruch" : "⚠️ SZACH! Bot myśli...") : (whiteTurn ? "Twój ruch (Białe)" : "Bot myśli...");
+  return false;
+}
+
+function startNewGame() {
+  initBoard();
+  turn = 'w';
+  selected = null;
+  lastMove = null;
+  gameOver = false;
+  document.getElementById('status').innerText = "Twój ruch (Białe)";
+  render();
+}
+
+startNewGame();
+</script>
+</body>
+</html>
